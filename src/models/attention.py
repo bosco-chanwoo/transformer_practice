@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 class MultiHeadAttention(nn.Module): #논문에서 d_mdoel = 512, h=8, dk=dv=dmodel/h=64 -> dv를 h head로 concat해서 d_model로 맞춤
-    def __init__(self, n_seq:int, d_model:int, h : int, dQ, dK, dV, dropout:float=0.1): #h: num_heads
+    def __init__(self,d_model:int, h : int, dQ, dK, dropout:float=0.1): #h: num_heads
         super().__init__() # 부모 클래스 nn.Module의 초기화 메서드 호출
         self.d_model = d_model
         self.dQ = dQ
@@ -20,10 +20,10 @@ class MultiHeadAttention(nn.Module): #논문에서 d_mdoel = 512, h=8, dk=dv=dmo
         #입력 X의 shape이 (B, n_seq, d_model)
         #WQ, WK, WV의 출력 shape은 (B, n_seq, h * dQ), (B, n_seq, h * dK), (B, n_seq, h * dV)
     
-    def forward(self, X, mask=None):
-        Q = self.WQ(X) # (B, n_seq, h * dQ)
-        K = self.WK(X) # (B, n_seq, h * dK)
-        V = self.WV(X) # (B, n_seq, h * dV)
+    def forward(self, X1, X2, mask=None):
+        Q = self.WQ(X1) # (B, n_seq, h * dQ)
+        K = self.WK(X2) # (B, n_seq, h * dK)
+        V = self.WV(X2) # (B, n_seq, h * dV)
         #Q, K, V를 h개의 헤드로 분할
         Q = Q.reshape(Q.shape[0], Q.shape[1], self.h, self.dQ).permute(0, 2, 1, 3) # (B, h, n_seq, dQ)
         K = K.reshape(K.shape[0], K.shape[1], self.h, self.dK).permute(0, 2, 1, 3) # (B, h, n_seq, dK)
@@ -34,19 +34,20 @@ class MultiHeadAttention(nn.Module): #논문에서 d_mdoel = 512, h=8, dk=dv=dmo
         scores = scores.masked_fill(mask==0, -1e9) if mask is not None else scores #마스킹된 위치의 점수를 매우 작은 값으로 설정하여 소프트맥스에서 0에 가까운 확률이 되도록 함
         scores = F.softmax(scores, dim=-1) #어텐션 스코어에 소프트맥스 적용하여 확률로 변환 
         output = torch.matmul(scores, V) # (B, h, n_seq, dV)
-        output = output.permute(0, 2, 1, 3).contiguous().reshape(X.shape[0], X.shape[1], self.d_model) #d_model 차원으로 concat
+        output = output.permute(0, 2, 1, 3).contiguous().reshape(X1.shape[0], X1.shape[1], self.d_model) #d_model 차원으로 concat
         return output
 
 
 if __name__ == "__main__":
     batch_size = 2
-    n_seq = 5
+    n_seq = 5 
     d_model = 512
     h = 8
     dQ = dK = dV = 64
 
     attention = MultiHeadAttention(n_seq, d_model, h, dQ, dK, dV)
-    X = torch.rand(batch_size, n_seq, d_model) # (B, n_seq, d_model)
-    output = attention.forward(X) # (B, n_seq, d_model)
+    X1 = torch.rand(batch_size, n_seq, d_model) # (B, n_seq, d_model)
+    X2 = torch.rand(batch_size, n_seq, d_model) # (B, n_seq, d_model)
+    output = attention.forward(X1, X2) # (B, n_seq, d_model)
     print(output.shape)
     print(output)
